@@ -1,0 +1,163 @@
+import { db } from "./firebase-config.js";
+import { protegerRota, iniciarMonitoramentoRede, fazerLogout } from "./auth-guard.js";
+import { collection, onSnapshot, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+// Estado da tela
+let produtos = [];
+let filialAtual = localStorage.getItem("filial_selecionada") || "1";
+let categoriaAtual = "Todas";
+
+// Elementos do DOM
+const listaEl = document.getElementById("lista-produtos");
+const contadorEl = document.getElementById("contador-resultados");
+const buscaInput = document.getElementById("busca-input");
+const btnLimparBusca = document.getElementById("btn-limpar-busca");
+const btnAdmin = document.getElementById("btn-admin");
+
+iniciarMonitoramentoRede();
+document.getElementById("btn-sair").addEventListener("click", fazerLogout);
+
+// Protege a página e libera o botão Admin apenas se for o chefe
+protegerRota("balcao", (user, isChefe) => {
+  if (isChefe) {
+    btnAdmin.classList.remove("hidden");
+  }
+  iniciarEscutaEmTempoReal();
+});
+
+// Escuta alterações no Firestore em tempo real (e lê do cache se estiver offline)
+function iniciarEscutaEmTempoReal() {
+  const q = query(collection(db, "produtos"), orderBy("nome"));
+
+  onSnapshot(q, (snapshot) => {
+    produtos = snapshot.docs.map((doc) => ({
+      id: doc.id,
+      ...doc.data()
+    }));
+    renderizarProdutos();
+  }, (error) => {
+    console.error("Erro ao ler produtos:", error);
+    contadorEl.textContent = "Erro ao carregar dados. Verifique sua conexão.";
+  });
+}
+
+// Normaliza texto para busca sem acentos (ex: "agua" encontra "Água")
+function normalizar(texto) {
+  return (texto || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+function escaparHTML(str) {
+  return String(str).replace(/[&<>"']/g, (m) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[m]));
+}
+
+function formatarData(timestamp) {
+  if (!timestamp || !timestamp.toDate) return "Recente";
+  const d = timestamp.toDate();
+  return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) +
+    " às " +
+    d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
+
+function renderizarProdutos() {
+  const termo = normalizar(buscaInput.value.trim());
+
+  const filtrados = produtos.filter((p) => {
+    if (p.ativo === false) return false;
+    const bateCategoria = categoriaAtual === "Todas" || p.categoria === categoriaAtual;
+    const bateBusca = normalizar(p.nome).includes(termo);
+    return bateCategoria && bateBusca;
+  });
+
+  contadorEl.textContent = `${filtrados.length} produto(s) encontrado(s) — Filial ${filialAtual}`;
+
+  if (filtrados.length === 0) {
+    listaEl.innerHTML = `
+      <div class="bg-white rounded-xl p-8 text-center border border-slate-200 text-slate-500">
+        Nenhum produto encontrado para este filtro.
+      </div>
+    `;
+    return;
+  }
+
+  listaEl.innerHTML = filtrados.map((p) => {
+    const valor = filialAtual === "1" ? p.preco_filial_1 : p.preco_filial_2;
+    const precoBRL = Number(valor || 0).toLocaleString("pt-BR", {
+      style: "currency",
+      currency: "BRL"
+    });
+
+    return `
+      <article class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 flex items-center justify-between gap-3">
+        <div class="min-w-0 flex-1">
+          <h2 class="font-bold text-slate-800 text-base leading-snug break-words">
+            ${escaparHTML(p.nome)}
+          </h2>
+          <div class="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-slate-500">
+            <span class="px-2 py-0.5 rounded-md bg-slate-100 font-medium text-slate-600">
+              ${escaparHTML(p.categoria || "Outros")}
+            </span>
+            <span>Atualizado: ${formatarData(p.atualizado_em)}</span>
+          </div>
+        </div>
+
+        <div class="text-right shrink-0">
+          <span class="block text-xs text-slate-400 font-medium">Filial ${filialAtual}</span>
+          <span class="text-xl font-extrabold text-emerald-600">${precoBRL}</span>
+        </div>
+      </article>
+    `;
+  }).join("");
+}
+
+// Eventos de Busca
+buscaInput.addEventListener("input", () => {
+  btnLimparBusca.classList.toggle("hidden", buscaInput.value.length === 0);
+  renderizarProdutos();
+});
+
+btnLimparBusca.addEventListener("click", () => {
+  buscaInput.value = "";
+  btnLimparBusca.classList.add("hidden");
+  buscaInput.focus();
+  renderizarProdutos();
+});
+
+// Eventos de Troca de Filial
+const botoesFilial = document.querySelectorAll(".filial-btn");
+function atualizarVisualFilial() {
+  botoesFilial.forEach((btn) => {
+    const ativo = btn.dataset.filial === filialAtual;
+    btn.className = ativo
+      ? "filial-btn py-2 rounded-lg font-bold text-sm transition bg-blue-600 text-white shadow-sm"
+      : "filial-btn py-2 rounded-lg font-bold text-sm transition text-slate-300 hover:text-white";
+  });
+}
+atualizarVisualFilial();
+
+botoesFilial.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    filialAtual = btn.dataset.filial;
+    localStorage.setItem("filial_selecionada", filialAtual);
+    atualizarVisualFilial();
+    renderizarProdutos();
+  });
+});
+
+// Eventos de Filtro por Categoria
+const botoesCat = document.querySelectorAll(".cat-btn");
+botoesCat.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    categoriaAtual = btn.dataset.cat;
+    botoesCat.forEach((b) => {
+      b.className = b.dataset.cat === categoriaAtual
+        ? "cat-btn shrink-0 px-3 py-1.5 rounded-full bg-blue-600 text-white"
+        : "cat-btn shrink-0 px-3 py-1.5 rounded-full bg-slate-800 text-slate-300";
+    });
+    renderizarProdutos();
+  });
+});
