@@ -1,9 +1,18 @@
 import { db } from "./firebase-config.js";
 import { protegerRota, iniciarMonitoramentoRede, fazerLogout } from "./auth-guard.js";
-import { collection, onSnapshot, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { collection, doc, onSnapshot, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+const CATEGORIAS_PADRAO = [
+  "Cervejas",
+  "Refrigerantes",
+  "Destilados",
+  "Águas e Sucos",
+  "Outros"
+];
 
 // Estado da tela
 let produtos = [];
+let categorias = [...CATEGORIAS_PADRAO];
 let filialAtual = localStorage.getItem("filial_selecionada") || "1";
 let categoriaAtual = "Todas";
 
@@ -13,6 +22,7 @@ const contadorEl = document.getElementById("contador-resultados");
 const buscaInput = document.getElementById("busca-input");
 const btnLimparBusca = document.getElementById("btn-limpar-busca");
 const btnAdmin = document.getElementById("btn-admin");
+const categoriasBarEl = document.getElementById("categorias-bar");
 
 iniciarMonitoramentoRede();
 document.getElementById("btn-sair").addEventListener("click", fazerLogout);
@@ -22,10 +32,58 @@ protegerRota("balcao", (user, isChefe) => {
   if (isChefe) {
     btnAdmin.classList.remove("hidden");
   }
+  iniciarEscutaCategorias();
   iniciarEscutaEmTempoReal();
 });
 
-// Escuta alterações no Firestore em tempo real (e lê do cache se estiver offline)
+// Escuta categorias em tempo real (1 leitura no documento configuracoes/categorias)
+function iniciarEscutaCategorias() {
+  const categoriasRef = doc(db, "configuracoes", "categorias");
+
+  onSnapshot(categoriasRef, (docSnap) => {
+    if (docSnap.exists() && Array.isArray(docSnap.data().lista)) {
+      categorias = docSnap.data().lista;
+    } else {
+      categorias = [...CATEGORIAS_PADRAO];
+    }
+
+    // Se a categoria selecionada no momento foi excluída pelo chefe, volta para "Todas"
+    if (categoriaAtual !== "Todas" && !categorias.includes(categoriaAtual)) {
+      categoriaAtual = "Todas";
+      renderizarProdutos();
+    }
+
+    renderizarBotoesCategorias();
+  }, (error) => {
+    console.error("Erro ao carregar categorias:", error);
+    renderizarBotoesCategorias();
+  });
+}
+
+function renderizarBotoesCategorias() {
+  const todasOpcoes = ["Todas", ...categorias];
+
+  categoriasBarEl.innerHTML = todasOpcoes.map((cat) => {
+    const ativo = cat === categoriaAtual;
+    const classes = ativo
+      ? "cat-btn shrink-0 px-3 py-1.5 rounded-full bg-blue-600 text-white"
+      : "cat-btn shrink-0 px-3 py-1.5 rounded-full bg-slate-800 text-slate-300 hover:text-white";
+
+    return `<button type="button" data-cat="${escaparHTML(cat)}" class="${classes}">${escaparHTML(cat)}</button>`;
+  }).join("");
+}
+
+// Delegação de clique para os botões dinâmicos de categoria
+categoriasBarEl.addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-cat]");
+  if (!btn) return;
+
+  categoriaAtual = btn.dataset.cat;
+  renderizarBotoesCategorias();
+  renderizarProdutos();
+});
+
+// Escuta alterações nos produtos em tempo real (e lê do cache se estiver offline)
 function iniciarEscutaEmTempoReal() {
   const q = query(collection(db, "produtos"), orderBy("nome"));
 
@@ -144,20 +202,6 @@ botoesFilial.forEach((btn) => {
     filialAtual = btn.dataset.filial;
     localStorage.setItem("filial_selecionada", filialAtual);
     atualizarVisualFilial();
-    renderizarProdutos();
-  });
-});
-
-// Eventos de Filtro por Categoria
-const botoesCat = document.querySelectorAll(".cat-btn");
-botoesCat.forEach((btn) => {
-  btn.addEventListener("click", () => {
-    categoriaAtual = btn.dataset.cat;
-    botoesCat.forEach((b) => {
-      b.className = b.dataset.cat === categoriaAtual
-        ? "cat-btn shrink-0 px-3 py-1.5 rounded-full bg-blue-600 text-white"
-        : "cat-btn shrink-0 px-3 py-1.5 rounded-full bg-slate-800 text-slate-300";
-    });
     renderizarProdutos();
   });
 });

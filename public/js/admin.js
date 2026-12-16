@@ -6,26 +6,208 @@ import {
   addDoc,
   updateDoc,
   deleteDoc,
+  setDoc,
+  arrayUnion,
+  arrayRemove,
   doc,
   serverTimestamp,
   query,
   orderBy
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
-let produtos = [];
+const CATEGORIAS_PADRAO = [
+  "Cervejas",
+  "Refrigerantes",
+  "Destilados",
+  "Águas e Sucos",
+  "Outros"
+];
 
+const categoriasDocRef = doc(db, "configuracoes", "categorias");
+
+let produtos = [];
+let categorias = [...CATEGORIAS_PADRAO];
+
+// Elementos — Produtos
 const listaEl = document.getElementById("admin-lista");
 const buscaInput = document.getElementById("admin-busca");
 const modal = document.getElementById("modal-produto");
 const form = document.getElementById("form-produto");
+const selectCategoria = document.getElementById("prod-categoria");
+
+// Elementos — Categorias
+const modalCategorias = document.getElementById("modal-categorias");
+const formCategoria = document.getElementById("form-categoria");
+const inputNovaCategoria = document.getElementById("nova-categoria-input");
+const erroCategoriaEl = document.getElementById("categoria-erro");
+const listaCategoriasEl = document.getElementById("lista-categorias-admin");
 
 iniciarMonitoramentoRede();
 
 // Garante que apenas o chefe acesse esta página
 protegerRota("admin", () => {
+  carregarCategoriasAdmin();
   carregarProdutosAdmin();
 });
 
+// ============================================================================
+// 1. GESTÃO DE CATEGORIAS (1 única leitura no documento configuracoes/categorias)
+// ============================================================================
+function carregarCategoriasAdmin() {
+  onSnapshot(categoriasDocRef, async (docSnap) => {
+    if (!docSnap.exists()) {
+      // Inicializa automaticamente o documento na primeira execução
+      categorias = [...CATEGORIAS_PADRAO];
+      try {
+        await setDoc(categoriasDocRef, { lista: CATEGORIAS_PADRAO });
+      } catch (err) {
+        console.error("Erro ao inicializar categorias padrão:", err);
+      }
+    } else {
+      categorias = Array.isArray(docSnap.data().lista) ? docSnap.data().lista : [];
+    }
+
+    renderizarListaCategoriasAdmin();
+    atualizarSelectCategorias(selectCategoria.value);
+  });
+}
+
+function renderizarListaCategoriasAdmin() {
+  if (categorias.length === 0) {
+    listaCategoriasEl.innerHTML = `
+      <div class="p-4 text-center text-xs text-slate-500">
+        Nenhuma categoria cadastrada. Adicione uma acima.
+      </div>
+    `;
+    return;
+  }
+
+  listaCategoriasEl.innerHTML = categorias.map((cat) => `
+    <div class="flex items-center justify-between px-3.5 py-2.5 bg-white">
+      <span class="text-sm font-medium text-slate-800">${escaparHTML(cat)}</span>
+      <button
+        type="button"
+        data-remover-cat="${escaparHTML(cat)}"
+        class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 transition"
+      >
+        Remover
+      </button>
+    </div>
+  `).join("");
+}
+
+// Preenche o <select> mantendo a integridade caso a categoria do produto tenha sido excluída
+function atualizarSelectCategorias(categoriaPreservada = null) {
+  const opcoes = [...categorias];
+
+  if (
+    categoriaPreservada &&
+    !opcoes.some((c) => c.toLowerCase() === categoriaPreservada.toLowerCase())
+  ) {
+    opcoes.push(categoriaPreservada);
+  }
+
+  if (opcoes.length === 0) {
+    opcoes.push("Outros");
+  }
+
+  selectCategoria.innerHTML = opcoes.map((cat) => {
+    const foiExcluida =
+      categoriaPreservada &&
+      cat === categoriaPreservada &&
+      !categorias.includes(cat);
+
+    const rotulo = foiExcluida ? `${cat} (excluída)` : cat;
+    return `<option value="${escaparHTML(cat)}">${escaparHTML(rotulo)}</option>`;
+  }).join("");
+
+  if (categoriaPreservada) {
+    selectCategoria.value = categoriaPreservada;
+  }
+}
+
+function mostrarErroCategoria(msg) {
+  erroCategoriaEl.textContent = msg;
+  erroCategoriaEl.classList.remove("hidden");
+}
+
+function limparErroCategoria() {
+  erroCategoriaEl.textContent = "";
+  erroCategoriaEl.classList.add("hidden");
+}
+
+// Abrir e fechar modal de categorias
+document.getElementById("btn-gerenciar-categorias").addEventListener("click", () => {
+  limparErroCategoria();
+  inputNovaCategoria.value = "";
+  modalCategorias.classList.remove("hidden");
+  inputNovaCategoria.focus();
+});
+
+document.getElementById("btn-fechar-modal-cat").addEventListener("click", () => {
+  modalCategorias.classList.add("hidden");
+});
+
+// Adicionar categoria (bloqueando vazia e duplicadas case-insensitive)
+formCategoria.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  limparErroCategoria();
+
+  const nomeLimpo = inputNovaCategoria.value.trim().replace(/\s+/g, " ");
+
+  if (!nomeLimpo) {
+    mostrarErroCategoria("Digite o nome da categoria.");
+    return;
+  }
+
+  const duplicada = categorias.some(
+    (c) => c.toLowerCase() === nomeLimpo.toLowerCase()
+  );
+
+  if (duplicada) {
+    mostrarErroCategoria(`A categoria "${nomeLimpo}" já está cadastrada.`);
+    return;
+  }
+
+  inputNovaCategoria.value = "";
+
+  try {
+    await setDoc(
+      categoriasDocRef,
+      { lista: arrayUnion(nomeLimpo) },
+      { merge: true }
+    );
+  } catch (err) {
+    console.error("Erro ao adicionar categoria:", err);
+    mostrarErroCategoria("Não foi possível salvar a categoria.");
+  }
+});
+
+// Excluir categoria
+listaCategoriasEl.addEventListener("click", async (e) => {
+  const btn = e.target.closest("button[data-remover-cat]");
+  if (!btn) return;
+
+  const cat = btn.dataset.removerCat;
+  if (!confirm(`Remover a categoria "${cat}"? Produtos já cadastrados nela não serão apagados.`)) {
+    return;
+  }
+
+  try {
+    await setDoc(
+      categoriasDocRef,
+      { lista: arrayRemove(cat) },
+      { merge: true }
+    );
+  } catch (err) {
+    console.error("Erro ao remover categoria:", err);
+    mostrarErroCategoria("Erro ao remover categoria.");
+  }
+});
+
+// ============================================================================
+// 2. GESTÃO DE PRODUTOS (CRUD)
+// ============================================================================
 function carregarProdutosAdmin() {
   const q = query(collection(db, "produtos"), orderBy("nome"));
 
@@ -116,7 +298,6 @@ function renderizarListaAdmin() {
 
 buscaInput.addEventListener("input", renderizarListaAdmin);
 
-// Delegação de eventos nos botões dos cards
 listaEl.addEventListener("click", async (e) => {
   const btn = e.target.closest("button[data-acao]");
   if (!btn) return;
@@ -139,11 +320,11 @@ listaEl.addEventListener("click", async (e) => {
   }
 });
 
-// Controles do Modal
 document.getElementById("btn-novo-produto").addEventListener("click", () => {
   form.reset();
   document.getElementById("prod-id").value = "";
   document.getElementById("prod-ativo").checked = true;
+  atualizarSelectCategorias(categorias[0] || "Outros");
   document.getElementById("modal-titulo").textContent = "Novo Produto";
   modal.classList.remove("hidden");
 });
@@ -151,7 +332,7 @@ document.getElementById("btn-novo-produto").addEventListener("click", () => {
 function abrirModalEdicao(p) {
   document.getElementById("prod-id").value = p.id;
   document.getElementById("prod-nome").value = p.nome;
-  document.getElementById("prod-categoria").value = p.categoria || "Cervejas";
+  atualizarSelectCategorias(p.categoria || "Outros");
   document.getElementById("prod-preco-1").value = p.preco_filial_1;
   document.getElementById("prod-preco-2").value = p.preco_filial_2;
   document.getElementById("prod-ativo").checked = p.ativo !== false;
@@ -166,21 +347,19 @@ function fecharModal() {
 document.getElementById("btn-fechar-modal").addEventListener("click", fecharModal);
 document.getElementById("btn-cancelar").addEventListener("click", fecharModal);
 
-// Salvar (Criar ou Atualizar)
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
 
   const id = document.getElementById("prod-id").value;
   const dados = {
     nome: document.getElementById("prod-nome").value.trim(),
-    categoria: document.getElementById("prod-categoria").value,
+    categoria: selectCategoria.value,
     preco_filial_1: parseFloat(document.getElementById("prod-preco-1").value),
     preco_filial_2: parseFloat(document.getElementById("prod-preco-2").value),
     ativo: document.getElementById("prod-ativo").checked,
     atualizado_em: serverTimestamp()
   };
 
-  // Fecha o modal imediatamente (se estiver offline, o Firestore enfileira e sincroniza sozinho)
   fecharModal();
 
   try {
