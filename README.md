@@ -25,3 +25,16 @@ distribuidora-precos/
     ├── admin.html
     ├── manifest.json
     └── sw.js
+
+
+Possíveis mudanças futuras:
+- Seção reservada para alocar o valor de produtos com descontos para clientes específicos.
+    └── Os produtos com desconto devem estar destacados de alguma forma (seja uma legenda, ou cor diferente)
+    └── Deve funcionar alocando apenas os valores dos produtos diferentes. Os outros produtos devem aparecer normalmente.
+
+V1.1
+- Admin deve ter a possibilidade de definir as categorias dentro do site.
+- Itens multivalorados. Ex: cerveja marca Tal -> Preço unitário, preço p/pacote...
+    └── Informações devem ficar guardadas em um único item dentro do array do Firestore, permitindo a visualizações de múltiplas informações com uma única leitura por documento.
+
+
