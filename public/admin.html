@@ -49,7 +49,7 @@
       <input
         type="search"
         id="admin-busca"
-        placeholder="Filtrar produto para editar..."
+        placeholder="Filtrar produto ou variação para editar..."
         class="w-full px-4 py-2 rounded-xl bg-white text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
       >
     </div>
@@ -62,7 +62,7 @@
 
   <!-- Modal de Cadastro / Edição de Produto -->
   <div id="modal-produto" class="hidden fixed inset-0 z-30 bg-slate-950/70 flex items-end sm:items-center justify-center p-0 sm:p-4">
-    <div class="bg-white w-full max-w-md rounded-t-2xl sm:rounded-2xl p-6 shadow-xl">
+    <div class="bg-white w-full max-w-md rounded-t-2xl sm:rounded-2xl p-6 shadow-xl max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between mb-4">
         <h2 id="modal-titulo" class="text-lg font-bold text-slate-800">Novo Produto</h2>
         <button type="button" id="btn-fechar-modal" class="text-slate-400 hover:text-slate-700 text-xl font-bold">✕</button>
@@ -72,12 +72,12 @@
         <input type="hidden" id="prod-id">
 
         <div>
-          <label for="prod-nome" class="block text-sm font-semibold text-slate-700 mb-1">Nome e Embalagem</label>
+          <label for="prod-nome" class="block text-sm font-semibold text-slate-700 mb-1">Nome do Produto</label>
           <input
             type="text"
             id="prod-nome"
             required
-            placeholder="Ex: Cerveja Pilsen 350ml - Fardo 12un"
+            placeholder="Ex: Heineken Long Neck 330ml"
             class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600"
           >
         </div>
@@ -92,32 +92,20 @@
           ></select>
         </div>
 
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label for="prod-preco-1" class="block text-sm font-semibold text-slate-700 mb-1">Preço Filial 1 (R$)</label>
-            <input
-              type="number"
-              id="prod-preco-1"
-              step="0.01"
-              min="0"
-              required
-              placeholder="0.00"
-              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 font-bold"
+        <!-- Seção Dinâmica de Variações de Preço -->
+        <div class="space-y-2.5 pt-1">
+          <div class="flex items-center justify-between">
+            <label class="block text-sm font-semibold text-slate-700">Variações de Preço</label>
+            <button
+              type="button"
+              id="btn-add-variacao"
+              class="text-xs font-bold px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition"
             >
+              + Adicionar Variação
+            </button>
           </div>
 
-          <div>
-            <label for="prod-preco-2" class="block text-sm font-semibold text-slate-700 mb-1">Preço Filial 2 (R$)</label>
-            <input
-              type="number"
-              id="prod-preco-2"
-              step="0.01"
-              min="0"
-              required
-              placeholder="0.00"
-              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-600 font-bold"
-            >
-          </div>
+          <div id="lista-variacoes-form" class="space-y-2.5"></div>
         </div>
 
         <label class="flex items-center gap-2 pt-1 cursor-pointer">

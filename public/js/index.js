@@ -99,6 +99,20 @@ function iniciarEscutaEmTempoReal() {
   });
 }
 
+// Retrocompatibilidade: converte produtos antigos sem array variacoes
+function obterVariacoesProduto(produto) {
+  if (Array.isArray(produto.variacoes) && produto.variacoes.length > 0) {
+    return produto.variacoes;
+  }
+  return [
+    {
+      descricao: "Padrão",
+      preco_filial_1: Number(produto.preco_filial_1 || 0),
+      preco_filial_2: Number(produto.preco_filial_2 || 0)
+    }
+  ];
+}
+
 // Normaliza texto para busca sem acentos (ex: "agua" encontra "Água")
 function normalizar(texto) {
   return (texto || "")
@@ -127,8 +141,15 @@ function renderizarProdutos() {
   const filtrados = produtos.filter((p) => {
     if (p.ativo === false) return false;
     const bateCategoria = categoriaAtual === "Todas" || p.categoria === categoriaAtual;
-    const bateBusca = normalizar(p.nome).includes(termo);
-    return bateCategoria && bateBusca;
+    if (!bateCategoria) return false;
+
+    if (!termo) return true;
+
+    const variacoes = obterVariacoesProduto(p);
+    const bateNome = normalizar(p.nome).includes(termo);
+    const bateVariacao = variacoes.some((v) => normalizar(v.descricao).includes(termo));
+
+    return bateNome || bateVariacao;
   });
 
   contadorEl.textContent = `${filtrados.length} produto(s) encontrado(s) — Filial ${filialAtual}`;
@@ -143,15 +164,12 @@ function renderizarProdutos() {
   }
 
   listaEl.innerHTML = filtrados.map((p) => {
-    const valor = filialAtual === "1" ? p.preco_filial_1 : p.preco_filial_2;
-    const precoBRL = Number(valor || 0).toLocaleString("pt-BR", {
-      style: "currency",
-      currency: "BRL"
-    });
+    const variacoes = obterVariacoesProduto(p);
 
     return `
-      <article class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 flex items-center justify-between gap-3">
-        <div class="min-w-0 flex-1">
+      <article class="bg-white rounded-xl p-4 shadow-sm border border-slate-200">
+        <!-- Topo do Card: Nome, Categoria e Última Atualização -->
+        <div>
           <h2 class="font-bold text-slate-800 text-base leading-snug break-words">
             ${escaparHTML(p.nome)}
           </h2>
@@ -163,9 +181,26 @@ function renderizarProdutos() {
           </div>
         </div>
 
-        <div class="text-right shrink-0">
-          <span class="block text-xs text-slate-400 font-medium">Filial ${filialAtual}</span>
-          <span class="text-xl font-extrabold text-emerald-600">${precoBRL}</span>
+        <!-- Lista Vertical Compacta de Variações -->
+        <div class="mt-3 pt-2.5 border-t border-slate-100 divide-y divide-slate-100">
+          ${variacoes.map((v) => {
+            const valor = filialAtual === "1" ? v.preco_filial_1 : v.preco_filial_2;
+            const precoBRL = Number(valor || 0).toLocaleString("pt-BR", {
+              style: "currency",
+              currency: "BRL"
+            });
+
+            return `
+              <div class="py-1.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3">
+                <span class="text-sm font-medium text-slate-700 break-words">
+                  ${escaparHTML(v.descricao)}
+                </span>
+                <span class="text-base sm:text-lg font-extrabold text-emerald-600 shrink-0">
+                  ${precoBRL}
+                </span>
+              </div>
+            `;
+          }).join("")}
         </div>
       </article>
     `;
