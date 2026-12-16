@@ -1,4 +1,4 @@
-const CACHE_NAME = "organizador-precos-v1.1";
+const CACHE_NAME = "organizador-precos-v1.1.2";
 
 const ASSETS_PARA_CACHE = [
   "./",

@@ -1,0 +1,50 @@
+name: Build Tailwind e Deploy no GitHub Pages
+
+on:
+  # Executa automaticamente toda vez que você enviar código para a branch main
+  push:
+    branches: ["main"]
+  # Permite rodar manualmente pela aba "Actions" no GitHub se precisar
+  workflow_dispatch:
+
+# Permissões necessárias para publicar no GitHub Pages
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 1. Baixar o código do repositório
+        uses: actions/checkout@v4
+
+      - name: 2. Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: 3. Instalar dependências (Tailwind CSS)
+        run: npm install
+
+      - name: 4. Compilar CSS de produção
+        run: npm run build
+
+      - name: 5. Preparar apenas a pasta public/ para publicação
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "./public"
+
+      - name: 6. Publicar no GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
