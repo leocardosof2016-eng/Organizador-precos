@@ -56,15 +56,22 @@ protegerRota("admin", () => {
 // ============================================================================
 // 1. GESTÃO DE CATEGORIAS (1 única leitura no documento configuracoes/categorias)
 // ============================================================================
+let inicializacaoCategoriasTentada = false;
+
 function carregarCategoriasAdmin() {
   onSnapshot(categoriasDocRef, async (docSnap) => {
     if (!docSnap.exists()) {
       // Inicializa automaticamente o documento na primeira execução
       categorias = [...CATEGORIAS_PADRAO];
-      try {
-        await setDoc(categoriasDocRef, { lista: CATEGORIAS_PADRAO });
-      } catch (err) {
-        console.error("Erro ao inicializar categorias padrão:", err);
+
+      // Evita loop infinito e impede tentativa de criação a partir de cache local vazio
+      if (!docSnap.metadata.fromCache && !inicializacaoCategoriasTentada) {
+        inicializacaoCategoriasTentada = true;
+        try {
+          await setDoc(categoriasDocRef, { lista: CATEGORIAS_PADRAO });
+        } catch (err) {
+          console.error("Erro ao inicializar categorias padrão:", err);
+        }
       }
     } else {
       categorias = Array.isArray(docSnap.data().lista) ? docSnap.data().lista : [];
@@ -72,6 +79,8 @@ function carregarCategoriasAdmin() {
 
     renderizarListaCategoriasAdmin();
     atualizarSelectCategorias(selectCategoria.value);
+  }, (error) => {
+    console.error("Erro ao ler categorias:", error);
   });
 }
 

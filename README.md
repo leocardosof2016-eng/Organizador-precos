@@ -31,6 +31,7 @@ Possíveis mudanças futuras:
 - Seção reservada para alocar o valor de produtos com descontos para clientes específicos.
     └── Os produtos com desconto devem estar destacados de alguma forma (seja uma legenda, ou cor diferente)
     └── Deve funcionar alocando apenas os valores dos produtos diferentes. Os outros produtos devem aparecer normalmente.
+- Ao deletar uma categoria, todos os produtos presentes naquela categoria devem ser excluídos ou restringidos à ficarem invisíveis ao balcão até serem alocados numa categoria existente.
 
 V1.1
 - Admin deve ter a possibilidade de definir as categorias dentro do site.
