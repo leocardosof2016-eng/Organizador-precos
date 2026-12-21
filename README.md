@@ -38,4 +38,10 @@ V1.1
 - Itens multivalorados. Ex: cerveja marca Tal -> Preço unitário, preço p/pacote...
     └── Informações devem ficar guardadas em um único item dentro do array do Firestore, permitindo a visualizações de múltiplas informações com uma única leitura por documento.
 
+- Sistema de notificação sempre que o preço de um produto for modificado ou um destaque na tela do balcão se algum produto tiver sido atualizado desde a última sessão.
+- Deveria ser possível editar os nomes das categorias sem precisar excluí-las.
+- O painel administrativo deve conter uma seção que permite ao adm alterar as credenciais das contas dos funcionários (uma opção mais fácil em comparação à gestão feita diretamente pelo Firebase Console).
+- O painel administrativo deve ter sistema de filtro também.
+- Existem produtos que são vendidos em apenas uma filial. Sendo assim, os produtos devem possuir a possibilidade de serem inativados individualmente por filial. Uma alternativa seria alterar a leitura do sistema para não mostrar produtos que estiverem com preços = 0,00 em cada filial. Ex: Produto X custa 5,00 na filial 1 e 0,00 na filial 2. O produto X vai aparecer normalmente na filial 1, mas não vai aparecer na filial 2.
+
 
