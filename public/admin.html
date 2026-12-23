@@ -46,17 +46,48 @@
         </div>
       </div>
 
-      <input
-        type="search"
-        id="admin-busca"
-        placeholder="Filtrar produto ou variação para editar..."
-        class="w-full px-4 py-2 rounded-xl bg-white text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-      >
+      <!-- Busca com botão de limpar -->
+      <div class="relative">
+        <input
+          type="search"
+          id="admin-busca"
+          placeholder="Filtrar produto ou variação para editar..."
+          class="w-full pl-4 pr-10 py-2 rounded-xl bg-white text-slate-900 placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+        >
+        <button
+          type="button"
+          id="btn-limpar-admin-busca"
+          class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 font-bold text-lg"
+          aria-label="Limpar busca"
+        >
+          ✕
+        </button>
+      </div>
+
+      <!-- Filtro dinâmico por Categoria -->
+      <div id="admin-categorias-bar" class="flex gap-2 overflow-x-auto pb-1 text-xs font-semibold"></div>
     </div>
   </header>
 
   <!-- Lista de Produtos para Edição -->
   <main class="max-w-2xl mx-auto px-4 pt-4 pb-20">
+    <!-- Contador e Filtro de Status -->
+    <div class="flex items-center justify-between gap-2 mb-3">
+      <div id="admin-contador-resultados" class="text-xs text-slate-500 font-medium">
+        Carregando produtos...
+      </div>
+
+      <select
+        id="admin-status-filtro"
+        aria-label="Filtrar por status"
+        class="text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+      >
+        <option value="todos">Todos os status</option>
+        <option value="ativos">Apenas ativos</option>
+        <option value="inativos">Apenas inativos</option>
+      </select>
+    </div>
+
     <div id="admin-lista" class="space-y-3"></div>
   </main>
 

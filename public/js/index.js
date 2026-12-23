@@ -66,8 +66,8 @@ function renderizarBotoesCategorias() {
   categoriasBarEl.innerHTML = todasOpcoes.map((cat) => {
     const ativo = cat === categoriaAtual;
     const classes = ativo
-      ? "cat-btn shrink-0 px-3 py-1.5 rounded-full bg-blue-600 text-white"
-      : "cat-btn shrink-0 px-3 py-1.5 rounded-full bg-slate-800 text-slate-300 hover:text-white";
+      ? "cat-btn shrink-0 px-3 py-1.5 rounded-full bg-blue-600 text-white transition"
+      : "cat-btn shrink-0 px-3 py-1.5 rounded-full bg-slate-800 text-slate-300 hover:text-white transition";
 
     return `<button type="button" data-cat="${escaparHTML(cat)}" class="${classes}">${escaparHTML(cat)}</button>`;
   }).join("");
@@ -135,12 +135,21 @@ function formatarData(timestamp) {
     d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 }
 
+function limparTodosFiltros() {
+  buscaInput.value = "";
+  btnLimparBusca.classList.add("hidden");
+  categoriaAtual = "Todas";
+  renderizarBotoesCategorias();
+  renderizarProdutos();
+}
+
 function renderizarProdutos() {
   const termo = normalizar(buscaInput.value.trim());
+  const produtosAtivos = produtos.filter((p) => p.ativo !== false);
 
-  const filtrados = produtos.filter((p) => {
-    if (p.ativo === false) return false;
-    const bateCategoria = categoriaAtual === "Todas" || p.categoria === categoriaAtual;
+  const filtrados = produtosAtivos.filter((p) => {
+    const catProduto = (p.categoria || "Outros").trim();
+    const bateCategoria = categoriaAtual === "Todas" || catProduto === categoriaAtual;
     if (!bateCategoria) return false;
 
     if (!termo) return true;
@@ -152,12 +161,26 @@ function renderizarProdutos() {
     return bateNome || bateVariacao;
   });
 
-  contadorEl.textContent = `${filtrados.length} produto(s) encontrado(s) — Filial ${filialAtual}`;
+  const detalheCategoria = categoriaAtual !== "Todas" ? ` • ${categoriaAtual}` : "";
+  const detalheFilial = ` • Filial ${filialAtual}`;
+
+  contadorEl.textContent = `${filtrados.length} de ${produtosAtivos.length} produto(s)${detalheCategoria}${detalheFilial}`;
+
+  const temFiltroAtivo = termo.length > 0 || categoriaAtual !== "Todas";
 
   if (filtrados.length === 0) {
     listaEl.innerHTML = `
       <div class="bg-white rounded-xl p-8 text-center border border-slate-200 text-slate-500">
-        Nenhum produto encontrado para este filtro.
+        <p>${produtosAtivos.length === 0 ? "Nenhum produto disponível no momento." : "Nenhum produto encontrado para este filtro."}</p>
+        ${temFiltroAtivo ? `
+          <button
+            type="button"
+            id="btn-limpar-filtros"
+            class="mt-3 px-3.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition"
+          >
+            Limpar filtros
+          </button>
+        ` : ""}
       </div>
     `;
     return;
@@ -206,6 +229,13 @@ function renderizarProdutos() {
     `;
   }).join("");
 }
+
+// Delegação de clique para limpar filtros no estado vazio
+listaEl.addEventListener("click", (e) => {
+  if (e.target.closest("#btn-limpar-filtros")) {
+    limparTodosFiltros();
+  }
+});
 
 // Eventos de Busca
 buscaInput.addEventListener("input", () => {
