@@ -26,12 +26,21 @@ const CATEGORIAS_PADRAO = [
 
 const categoriasDocRef = doc(db, "configuracoes", "categorias");
 
+// Estado da tela
 let produtos = [];
 let categorias = [...CATEGORIAS_PADRAO];
+let categoriasCarregadas = false;
+let produtosCarregados = false;
+let categoriaFiltroAtual = "Todas";
+let statusFiltroAtual = "todos"; // "todos" | "ativos" | "inativos"
 
-// Elementos — Produtos e Variações
+// Elementos — Produtos, Filtros e Variações
 const listaEl = document.getElementById("admin-lista");
 const buscaInput = document.getElementById("admin-busca");
+const btnLimparBusca = document.getElementById("btn-limpar-admin-busca");
+const categoriasBarEl = document.getElementById("admin-categorias-bar");
+const contadorEl = document.getElementById("admin-contador-resultados");
+const statusFiltroSelect = document.getElementById("admin-status-filtro");
 const modal = document.getElementById("modal-produto");
 const form = document.getElementById("form-produto");
 const selectCategoria = document.getElementById("prod-categoria");
@@ -77,10 +86,17 @@ function carregarCategoriasAdmin() {
       categorias = Array.isArray(docSnap.data().lista) ? docSnap.data().lista : [];
     }
 
+    categoriasCarregadas = true;
     renderizarListaCategoriasAdmin();
+    renderizarFiltrosCategoriasAdmin();
     atualizarSelectCategorias(selectCategoria.value);
+
+    if (produtosCarregados) {
+      renderizarListaAdmin();
+    }
   }, (error) => {
     console.error("Erro ao ler categorias:", error);
+    renderizarFiltrosCategoriasAdmin();
   });
 }
 
@@ -107,6 +123,63 @@ function renderizarListaCategoriasAdmin() {
     </div>
   `).join("");
 }
+
+// Detecta categorias excluídas que ainda possuem produtos vinculados
+function obterCategoriasExcluidasComProdutos() {
+  if (!categoriasCarregadas) return [];
+
+  const vistas = new Set();
+  const excluidas = [];
+
+  produtos.forEach((p) => {
+    const cat = (p.categoria || "Outros").trim();
+    if (!categorias.includes(cat) && !vistas.has(cat)) {
+      vistas.add(cat);
+      excluidas.push(cat);
+    }
+  });
+
+  return excluidas;
+}
+
+function renderizarFiltrosCategoriasAdmin() {
+  const excluidas = obterCategoriasExcluidasComProdutos();
+  const opcoesValidas = ["Todas", ...categorias, ...excluidas];
+
+  // Se a categoria filtrada deixou de existir e não tem mais produtos, volta para "Todas"
+  if (!opcoesValidas.includes(categoriaFiltroAtual)) {
+    categoriaFiltroAtual = "Todas";
+  }
+
+  categoriasBarEl.innerHTML = opcoesValidas.map((cat) => {
+    const ativo = cat === categoriaFiltroAtual;
+    const foiExcluida = excluidas.includes(cat);
+
+    let classes;
+    if (foiExcluida) {
+      classes = ativo
+        ? "cat-admin-btn shrink-0 px-3 py-1.5 rounded-full bg-amber-500 text-slate-950 transition"
+        : "cat-admin-btn shrink-0 px-3 py-1.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 transition";
+    } else {
+      classes = ativo
+        ? "cat-admin-btn shrink-0 px-3 py-1.5 rounded-full bg-blue-600 text-white transition"
+        : "cat-admin-btn shrink-0 px-3 py-1.5 rounded-full bg-slate-800 text-slate-300 hover:text-white transition";
+    }
+
+    const rotulo = foiExcluida ? `${cat} (excluída)` : cat;
+    return `<button type="button" data-filtro-cat="${escaparHTML(cat)}" class="${classes}">${escaparHTML(rotulo)}</button>`;
+  }).join("");
+}
+
+// Delegação de clique nos botões dinâmicos de filtro por categoria
+categoriasBarEl.addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-filtro-cat]");
+  if (!btn) return;
+
+  categoriaFiltroAtual = btn.dataset.filtroCat;
+  renderizarFiltrosCategoriasAdmin();
+  renderizarListaAdmin();
+});
 
 // Preenche o <select> mantendo a integridade caso a categoria do produto tenha sido excluída
 function atualizarSelectCategorias(categoriaPreservada = null) {
@@ -320,15 +393,28 @@ listaVariacoesFormEl.addEventListener("click", (e) => {
 });
 
 // ============================================================================
-// 3. GESTÃO DE PRODUTOS (CRUD)
+// 3. GESTÃO DE PRODUTOS (CRUD) E FILTROS
 // ============================================================================
 function carregarProdutosAdmin() {
   const q = query(collection(db, "produtos"), orderBy("nome"));
 
   onSnapshot(q, (snapshot) => {
     produtos = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+    produtosCarregados = true;
+    renderizarFiltrosCategoriasAdmin();
     renderizarListaAdmin();
+  }, (error) => {
+    console.error("Erro ao ler produtos:", error);
+    contadorEl.textContent = "Erro ao carregar dados. Verifique sua conexão.";
   });
+}
+
+// Normaliza texto para busca sem acentos (ex: "agua" encontra "Água")
+function normalizar(texto) {
+  return (texto || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
 }
 
 function escaparHTML(str) {
@@ -341,20 +427,62 @@ function formatarBRL(valor) {
   return Number(valor || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
+function limparTodosFiltros() {
+  buscaInput.value = "";
+  btnLimparBusca.classList.add("hidden");
+  categoriaFiltroAtual = "Todas";
+  statusFiltroAtual = "todos";
+  statusFiltroSelect.value = "todos";
+  renderizarFiltrosCategoriasAdmin();
+  renderizarListaAdmin();
+}
+
 function renderizarListaAdmin() {
-  const termo = buscaInput.value.toLowerCase().trim();
+  const termo = normalizar(buscaInput.value.trim());
+
   const filtrados = produtos.filter((p) => {
+    const ativo = p.ativo !== false;
+    if (statusFiltroAtual === "ativos" && !ativo) return false;
+    if (statusFiltroAtual === "inativos" && ativo) return false;
+
+    const catProduto = (p.categoria || "Outros").trim();
+    const bateCategoria = categoriaFiltroAtual === "Todas" || catProduto === categoriaFiltroAtual;
+    if (!bateCategoria) return false;
+
     if (!termo) return true;
+
     const variacoes = obterVariacoesProduto(p);
-    const bateNome = p.nome.toLowerCase().includes(termo);
-    const bateVariacao = variacoes.some((v) => v.descricao.toLowerCase().includes(termo));
+    const bateNome = normalizar(p.nome).includes(termo);
+    const bateVariacao = variacoes.some((v) => normalizar(v.descricao).includes(termo));
     return bateNome || bateVariacao;
   });
+
+  const detalheCategoria = categoriaFiltroAtual !== "Todas" ? ` • ${categoriaFiltroAtual}` : "";
+  const detalheStatus =
+    statusFiltroAtual === "ativos"
+      ? " • Ativos"
+      : statusFiltroAtual === "inativos"
+        ? " • Inativos"
+        : "";
+
+  contadorEl.textContent = `${filtrados.length} de ${produtos.length} produto(s)${detalheCategoria}${detalheStatus}`;
+
+  const temFiltroAtivo =
+    termo.length > 0 || categoriaFiltroAtual !== "Todas" || statusFiltroAtual !== "todos";
 
   if (filtrados.length === 0) {
     listaEl.innerHTML = `
       <div class="bg-white rounded-xl p-8 text-center border border-slate-200 text-slate-500">
-        Nenhum produto cadastrado ou encontrado.
+        <p>${produtos.length === 0 ? "Nenhum produto cadastrado ainda." : "Nenhum produto encontrado para este filtro."}</p>
+        ${temFiltroAtivo ? `
+          <button
+            type="button"
+            id="btn-limpar-filtros"
+            class="mt-3 px-3.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition"
+          >
+            Limpar filtros
+          </button>
+        ` : ""}
       </div>
     `;
     return;
@@ -363,14 +491,22 @@ function renderizarListaAdmin() {
   listaEl.innerHTML = filtrados.map((p) => {
     const ativo = p.ativo !== false;
     const variacoes = obterVariacoesProduto(p);
+    const catProduto = (p.categoria || "Outros").trim();
+    const catExcluida = categoriasCarregadas && !categorias.includes(catProduto);
+
+    const badgeCategoriaClass = catExcluida
+      ? "bg-amber-100 text-amber-800"
+      : "bg-slate-100 text-slate-600";
+
+    const rotuloCategoria = catExcluida ? `${catProduto} (excluída)` : catProduto;
 
     return `
       <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 ${ativo ? "" : "opacity-60"}">
         <div class="flex items-start justify-between gap-2">
           <div>
             <h3 class="font-bold text-slate-800">${escaparHTML(p.nome)}</h3>
-            <span class="inline-block mt-1 text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">
-              ${escaparHTML(p.categoria || "Outros")}
+            <span class="inline-block mt-1 text-xs px-2 py-0.5 rounded font-medium ${badgeCategoriaClass}">
+              ${escaparHTML(rotuloCategoria)}
             </span>
             ${!ativo ? '<span class="ml-1 text-xs px-2 py-0.5 rounded bg-red-100 text-red-700 font-semibold">Inativo</span>' : ""}
           </div>
@@ -427,9 +563,30 @@ function renderizarListaAdmin() {
   }).join("");
 }
 
-buscaInput.addEventListener("input", renderizarListaAdmin);
+// Eventos de Busca e Filtro de Status
+buscaInput.addEventListener("input", () => {
+  btnLimparBusca.classList.toggle("hidden", buscaInput.value.length === 0);
+  renderizarListaAdmin();
+});
+
+btnLimparBusca.addEventListener("click", () => {
+  buscaInput.value = "";
+  btnLimparBusca.classList.add("hidden");
+  buscaInput.focus();
+  renderizarListaAdmin();
+});
+
+statusFiltroSelect.addEventListener("change", () => {
+  statusFiltroAtual = statusFiltroSelect.value;
+  renderizarListaAdmin();
+});
 
 listaEl.addEventListener("click", async (e) => {
+  if (e.target.closest("#btn-limpar-filtros")) {
+    limparTodosFiltros();
+    return;
+  }
+
   const btn = e.target.closest("button[data-acao]");
   if (!btn) return;
 
@@ -455,7 +612,13 @@ document.getElementById("btn-novo-produto").addEventListener("click", () => {
   form.reset();
   document.getElementById("prod-id").value = "";
   document.getElementById("prod-ativo").checked = true;
-  atualizarSelectCategorias(categorias[0] || "Outros");
+
+  // Pré-seleciona a categoria filtrada atualmente (se for uma categoria ativa)
+  const categoriaInicial =
+    categoriaFiltroAtual !== "Todas" && categorias.includes(categoriaFiltroAtual)
+      ? categoriaFiltroAtual
+      : (categorias[0] || "Outros");
+  atualizarSelectCategorias(categoriaInicial);
 
   // Inicia automaticamente com 1 linha de variação em branco
   listaVariacoesFormEl.innerHTML = "";
