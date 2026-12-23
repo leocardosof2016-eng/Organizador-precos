@@ -113,6 +113,18 @@ function obterVariacoesProduto(produto) {
   ];
 }
 
+// Retorna o preço numérico da variação para a filial selecionada
+function obterPrecoFilial(variacao, filial) {
+  const bruto = filial === "1" ? variacao.preco_filial_1 : variacao.preco_filial_2;
+  const valor = Number(bruto);
+  return Number.isFinite(valor) ? valor : 0;
+}
+
+// Retorna apenas as variações com preço > 0 na filial selecionada
+function obterVariacoesVisiveis(produto, filial) {
+  return obterVariacoesProduto(produto).filter((v) => obterPrecoFilial(v, filial) > 0);
+}
+
 // Normaliza texto para busca sem acentos (ex: "agua" encontra "Água")
 function normalizar(texto) {
   return (texto || "")
@@ -145,18 +157,25 @@ function limparTodosFiltros() {
 
 function renderizarProdutos() {
   const termo = normalizar(buscaInput.value.trim());
-  const produtosAtivos = produtos.filter((p) => p.ativo !== false);
 
-  const filtrados = produtosAtivos.filter((p) => {
-    const catProduto = (p.categoria || "Outros").trim();
+  // Mantém apenas produtos ativos que possuam ao menos 1 variação com preço > 0 na filial atual
+  const produtosDaFilial = produtos
+    .filter((p) => p.ativo !== false)
+    .map((p) => ({
+      produto: p,
+      variacoesVisiveis: obterVariacoesVisiveis(p, filialAtual)
+    }))
+    .filter((item) => item.variacoesVisiveis.length > 0);
+
+  const filtrados = produtosDaFilial.filter(({ produto, variacoesVisiveis }) => {
+    const catProduto = (produto.categoria || "Outros").trim();
     const bateCategoria = categoriaAtual === "Todas" || catProduto === categoriaAtual;
     if (!bateCategoria) return false;
 
     if (!termo) return true;
 
-    const variacoes = obterVariacoesProduto(p);
-    const bateNome = normalizar(p.nome).includes(termo);
-    const bateVariacao = variacoes.some((v) => normalizar(v.descricao).includes(termo));
+    const bateNome = normalizar(produto.nome).includes(termo);
+    const bateVariacao = variacoesVisiveis.some((v) => normalizar(v.descricao).includes(termo));
 
     return bateNome || bateVariacao;
   });
@@ -164,14 +183,18 @@ function renderizarProdutos() {
   const detalheCategoria = categoriaAtual !== "Todas" ? ` • ${categoriaAtual}` : "";
   const detalheFilial = ` • Filial ${filialAtual}`;
 
-  contadorEl.textContent = `${filtrados.length} de ${produtosAtivos.length} produto(s)${detalheCategoria}${detalheFilial}`;
+  contadorEl.textContent = `${filtrados.length} de ${produtosDaFilial.length} produto(s)${detalheCategoria}${detalheFilial}`;
 
   const temFiltroAtivo = termo.length > 0 || categoriaAtual !== "Todas";
 
   if (filtrados.length === 0) {
+    const mensagemVazio = produtosDaFilial.length === 0
+      ? `Nenhum produto disponível na Filial ${filialAtual} no momento.`
+      : "Nenhum produto encontrado para este filtro.";
+
     listaEl.innerHTML = `
       <div class="bg-white rounded-xl p-8 text-center border border-slate-200 text-slate-500">
-        <p>${produtosAtivos.length === 0 ? "Nenhum produto disponível no momento." : "Nenhum produto encontrado para este filtro."}</p>
+        <p>${mensagemVazio}</p>
         ${temFiltroAtivo ? `
           <button
             type="button"
@@ -186,9 +209,7 @@ function renderizarProdutos() {
     return;
   }
 
-  listaEl.innerHTML = filtrados.map((p) => {
-    const variacoes = obterVariacoesProduto(p);
-
+  listaEl.innerHTML = filtrados.map(({ produto: p, variacoesVisiveis }) => {
     return `
       <article class="bg-white rounded-xl p-4 shadow-sm border border-slate-200">
         <!-- Topo do Card: Nome, Categoria e Última Atualização -->
@@ -204,11 +225,11 @@ function renderizarProdutos() {
           </div>
         </div>
 
-        <!-- Lista Vertical Compacta de Variações -->
+        <!-- Lista Vertical Compacta de Variações Disponíveis na Filial -->
         <div class="mt-3 pt-2.5 border-t border-slate-100 divide-y divide-slate-100">
-          ${variacoes.map((v) => {
-            const valor = filialAtual === "1" ? v.preco_filial_1 : v.preco_filial_2;
-            const precoBRL = Number(valor || 0).toLocaleString("pt-BR", {
+          ${variacoesVisiveis.map((v) => {
+            const valor = obterPrecoFilial(v, filialAtual);
+            const precoBRL = valor.toLocaleString("pt-BR", {
               style: "currency",
               currency: "BRL"
             });

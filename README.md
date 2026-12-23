@@ -32,7 +32,7 @@ V1.1 (ok)
 - Itens multivalorados. Ex: cerveja marca Tal -> Preço unitário, preço p/pacote...
     └── Informações devem ficar guardadas em um único item dentro do array do Firestore, permitindo a visualizações de múltiplas informações com uma única leitura por documento.
 
-V1.2
+V1.2 (ok)
 - Filtros de busca e categoria no admin.html
 
 V1.3
