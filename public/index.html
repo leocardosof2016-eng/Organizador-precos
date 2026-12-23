@@ -85,6 +85,26 @@
 
   <!-- Lista de Produtos -->
   <main class="max-w-2xl mx-auto px-4 pt-4 pb-20">
+    <!-- Aviso de Produtos Atualizados desde a Última Sessão -->
+    <div
+      id="banner-atualizados"
+      class="hidden mb-3 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5"
+    >
+      <div class="flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <p id="banner-atualizados-texto" class="text-xs sm:text-sm font-bold text-amber-900"></p>
+          <p id="banner-atualizados-subtexto" class="text-[11px] text-amber-700 mt-0.5"></p>
+        </div>
+        <button
+          type="button"
+          id="btn-marcar-vistos"
+          class="shrink-0 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold transition"
+        >
+          Marcar vistos
+        </button>
+      </div>
+    </div>
+
     <div id="contador-resultados" class="text-xs text-slate-500 font-medium mb-2">
       Carregando tabela...
     </div>
